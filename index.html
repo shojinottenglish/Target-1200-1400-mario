@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>English Jump Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+JP:wght@700&display=swap');
+        
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #5C94FC; font-family: 'Press Start 2P', 'Noto Sans JP', sans-serif; touch-action: none; }
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+        canvas { display: block; image-rendering: pixelated; width: 100%; height: 100%; object-fit: cover; }
+        
+        /* 共通ボタンスタイル */
+        .pixel-btn {
+            background-color: #E49B0F; color: white; padding: 15px 30px; font-size: 20px; border: none; cursor: pointer;
+            box-shadow: inset -4px -4px 0px 0px rgba(0,0,0,0.3), 4px 4px 0px 0px rgba(0,0,0,0.3); text-transform: uppercase; margin-top: 20px;
+        }
+        .pixel-btn:active { box-shadow: inset 4px 4px 0px 0px rgba(0,0,0,0.3); transform: translate(4px, 4px); }
+        .pixel-border { border: 4px solid #fff; box-shadow: inset -4px -4px 0px 0px rgba(0,0,0,0.3), 4px 4px 0px 0px rgba(0,0,0,0.3); }
+        
+        /* UIオーバーレイ */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        /* 問題表示ボックス */
+        #question-box {
+            background-color: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 4px 12px;
+            border-radius: 8px;
+            text-align: left;
+            border: 3px solid #E49B0F;
+            display: none;
+            pointer-events: none;
+        }
+        #word-en { font-size: 16px; letter-spacing: 1px; text-shadow: 1px 1px 0px #000; }
+        
+        /* ライフ回復ボタンのアニメーションとスタイル */
+        @keyframes blink-heart {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.4); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        #life-recovery-container {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 100;
+            display: none;
+            text-align: center;
+            pointer-events: none;
+        }
+        #life-recovery-text {
+            color: #FF1493;
+            font-size: 30px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff;
+            margin-bottom: 10px;
+            animation: blink-heart 0.3s infinite;
+        }
+        #life-recovery-btn {
+            background-color: rgba(255, 255, 255, 0.9);
+            border: 6px solid #FF1493;
+            border-radius: 50%;
+            padding: 30px;
+            font-size: 80px;
+            cursor: pointer;
+            animation: blink-heart 0.5s infinite;
+            box-shadow: 0 0 50px rgba(255, 20, 147, 1);
+            pointer-events: auto;
+        }
+
+        /* スマホ用コントローラー */
+        #mobile-controls {
+            position: absolute; bottom: 20px; left: 0; width: 100%; display: none; justify-content: space-between; padding: 0 30px; box-sizing: border-box; pointer-events: none; z-index: 50;
+        }
+        .control-btn {
+            width: 80px; height: 80px; background-color: rgba(255, 255, 255, 0.7); border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 36px; pointer-events: auto; user-select: none; -webkit-user-select: none; box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .btn-group { display: flex; gap: 15px; }
+
+        /* タッチデバイス（スマホ・iPad等）で表示 */
+        @media (max-width: 1024px), (pointer: coarse) {
+            #mobile-controls { 
+                display: flex; 
+                padding-bottom: max(20px, env(safe-area-inset-bottom));
+                bottom: max(20px, env(safe-area-inset-bottom));
+            }
+            #question-box { padding: 4px 8px; }
+            #word-en { font-size: 14px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-layer">
+        <div class="w-full max-w-4xl flex justify-between items-center p-4 text-white text-xl" style="text-shadow: 2px 2px 0 #000;">
+            <div class="flex items-center gap-4">
+                <div id="stage-display" class="text-yellow-400 font-bold">STAGE: 1/10</div>
+                <div id="score-display">SCORE: 0</div>
+                <div id="question-box">
+                    <div class="text-xs text-yellow-300 mb-1" style="font-size: 10px;">近づくと問題が出現！</div>
+                    <div id="word-en" class="font-bold">???</div>
+                </div>
+            </div>
+            <div id="life-display">❤️❤️❤️</div>
+        </div>
+    </div>
+
+    <!-- スタート画面 -->
+    <div id="start-screen" class="absolute top-0 left-0 w-full h-full flex flex-col items-center justify-center bg-black bg-opacity-80 text-white z-10">
+        <h1 class="text-4xl md:text-6xl text-yellow-400 mb-8 pixel-border p-6 bg-blue-600 text-center leading-relaxed">
+            ENGLISH<br>JUMP GAME
+        </h1>
+        <p class="mb-4 text-center max-w-md bg-black bg-opacity-50 p-4 rounded text-sm leading-6">
+            ▶ 左右移動 と ジャンプ(連打で空中浮遊可)<br>
+            ▶ ブロックを下から叩く or 上に乗る<br>
+            ▶ 正しい日本語訳を選ぶとスコアUP!<br>
+            ▶ <span class="text-red-400 font-bold">見逃して通り過ぎるとライフが減るぞ！</span><br>
+            ▶ 10問正解でライフ回復チャンス！<br>
+            ▶ ステージが進むと難易度アップ！
+        </p>
+        <button id="start-btn" class="pixel-btn">GAME START</button>
+    </div>
+
+    <!-- ゲームオーバー/クリア画面 -->
+    <div id="game-over-screen" class="absolute top-0 left-0 w-full h-full flex flex-col items-center justify-center bg-black bg-opacity-90 text-white z-10 hidden">
+        <h1 id="result-title" class="text-5xl text-red-500 mb-4 font-bold">GAME OVER</h1>
+        <div id="final-score" class="text-3xl text-yellow-400 mb-4">SCORE: 0</div>
+        <p id="result-message" class="mb-4 text-xl text-center px-4"></p>
+        
+        <!-- 間違えた問題の学習一覧 -->
+        <div id="mistake-container" class="mb-6 w-full max-w-lg max-h-48 overflow-y-auto bg-gray-800 border-2 border-red-500 p-4 rounded hidden pointer-events-auto">
+            <h3 class="text-yellow-300 mb-2 border-b border-yellow-300 pb-1 font-bold">間違えた単語リスト（復習）</h3>
+            <ul id="mistake-list" class="text-sm text-left list-disc pl-5 space-y-1"></ul>
+        </div>
+        
+        <button id="retry-btn" class="pixel-btn pointer-events-auto">RETRY</button>
+    </div>
+
+    <!-- ライフ回復ボタン -->
+    <div id="life-recovery-container">
+        <div id="life-recovery-text">TOUCH!!</div>
+        <button id="life-recovery-btn">💖</button>
+    </div>
+
+    <!-- スマホ用操作パネル -->
+    <div id="mobile-controls">
+        <div class="btn-group">
+            <div class="control-btn" id="btn-left">◀</div>
+            <div class="control-btn" id="btn-right">▶</div>
+        </div>
+        <div class="control-btn" id="btn-jump">▲</div>
+    </div>
+</div>
+
+<script>
+    // --------------------------------------------------------
+    // 英単語データ (No.1200〜1400)
+    // --------------------------------------------------------
+    const rawWords = `inclined	傾向がある；傾いた
+infer	を推論する，推測する
+esteem	を尊敬する；を見なす
+tackle	に取り組む；と（～のことで）話をつける（about / on）
+venture	危険を冒して進む；を思い切ってする
+accelerate	を加速させる，促進する；加速する
+accustom	（人）を慣れさせる
+amuse	をおもしろがらせる，楽しませる
+flourish	繁栄する；繁茂する；を振りかざす
+thrive	繁栄する，うまくいく；繁茂する
+nurture	をはぐくむ；を養成する
+click	（を）クリックする；をカチッと鳴らす；カチッと音がする
+spin	回転する；を回転させる；（糸）を紡ぐ
+clip	を切り抜く；を（はさみで）切り取る；をクリップで留める
+drag	を引きずる；ぐずぐずする
+cast	を投じる；に役を当てる
+scatter	をまき散らす；分散する
+tempt	を（…する）気にさせる（to do）；を引きつける
+withdraw	を引き出す；を撤回する；撤退する
+yawn	あくびをする
+blink	まばたきする；点滅する；（目）をまたたく
+dye	を染める；染まる
+spill	をこぼす；こぼれる
+irritate	をいらいらさせる；をひりひりさせる
+insult	を侮辱する（≒ affront）
+enforce	を施行［実施］する；を（～に）強制する（on / upon）
+rob	から（金品を）奪う
+drain	（液体）を流出させる；（液体が）流れ出る
+suspend	を停職［停学，出場停止］にする；を一時的に中断する
+drift	漂う；さまよう；を押し流す
+forgive	を許す；を免除する
+revise	を修正する；を改訂する
+recruit	を募る；に新人を補充する
+twist	をねじる，ひねる；を歪曲する
+crush	を押しつぶす；を弾圧する；を絞り出す
+pin	をピンで留める；を突き刺す
+uncover	を暴く（⇔conceal ➡ 1116）；を発掘する
+exploit	を活用する；を搾取する，につけ込む
+implement	を実行［実施］する
+integrate	を統合する；融合する
+incorporate	を取り入れる；を法人にする；合併する
+profile	人物の紹介；横顔；輪郭
+appetite	食欲；欲求
+impulse	衝動；刺激
+script	台本；筆跡
+anniversary	（～周年）記念日
+pension	年金
+temper	気質，気性；機嫌；かんしゃく
+cortex	皮質；樹皮
+syndrome	症候群；～現象
+chamber	（特定の目的の）部屋；議場；〔the ～〕議院
+utility	公共事業；公共料金；実用性
+cattle	〔集合的に〕牛
+herd	（牛などの）群れ；群衆
+fluid	流動体，液体
+pity	残念なこと；哀れみ
+priest	聖職者
+acquaintance	知人；面識；知識
+offspring	子孫，子；成果
+famine	飢饉；（食糧・物資の）ひどい不足
+deforestation	森林伐採
+jail	刑務所，拘置所（≒ prison）
+commodity	商品；有用なもの
+format	書式，形式；（本などの）型
+recipient	受け取る人；（臓器などの）被提供者
+drill	訓練；（反復）練習；ドリル，錐
+inability	無能，無力
+republic	共和国；共和制
+combat	戦闘；対立
+debris	（破壊された後の）残骸，瓦礫；がらくた
+bug	病原菌（が起こす病気）；虫；盗聴器；（機械・プログラムの）欠陥
+fraction	わずか（≒ bit），一部；分数
+index	指標；索引；指数
+intuition	直観（力），直感
+motive	動機
+consent	同意，承諾
+hierarchy	（社会の）階層制；〔the ～〕支配層
+monument	記念碑，遺跡；金字塔
+asset	〔通例～s〕資産；価値のあるもの；利点
+decent	まずまずの；きちんとした；上品な
+competent	有能な；適任の；満足できる
+straightforward	単純な；率直な
+cosmetic	化粧の，美容の；うわべの
+delicate	繊細な；扱いにくい；もろい
+interior	室内の；内部の（⇔ exterior 外部の）
+transparent	透明な；明快な
+aesthetic	美的な；美学の
+deliberate	故意の；慎重な
+demographic	人口統計学の
+prehistoric	有史以前の；旧式な
+innate	生まれながらの；固有の
+mild	穏やかな；（程度が）軽い
+toxic	有毒な；中毒性の
+ashamed	恥じて
+humble	謙虚な；質素な；身分が低い
+peculiar	特有の；特異な
+steep	（傾斜が）急な；急激な；法外な
+trivial	ささいな，取るに足りない
+magnificent	壮大な；見事な
+wireless	無線（電信）の，ラジオの
+ongoing	継続している，進行中の
+assure	に自信を持って言う；を保証する
+precede	に先行する；に優先する
+revive	を復活させる；復活する
+compel	に強いる
+blossom	花が咲く（≒ bloom）；発展する
+terrify	を怖がらせる；を脅かす
+violate	（法律・規則など）に違反する；を侵害する
+suppress	を抑える；を抑圧する
+deceive	をだます（≒ take in）
+manipulate	を（巧みに）操る；を改ざんする
+starve	飢える；（～を）渇望する（for）；を飢えさせる
+flee	（から）逃げる
+whisper	（を）ささやく
+yell	叫ぶ，どなる
+deposit	を置く；を預ける；を堆積させる
+confine	を限定する；〔通例受身形で〕閉じ込められる
+swing	を揺らす，振る；揺れる；（行動に）さっと移る
+prolong	を長引かせる
+depict	を描く
+outline	の要点を述べる；の輪郭を描く
+shed	を捨て去る；（光など）を放つ；（涙・血）を流す
+emit	（光・熱など）を出す，排出する；（信号）を送る
+renew	を更新する；（資源）を再生する
+utilize	を利用する（≒ make use of）
+assert	を主張する
+strain	に負担をかける；を緊張させる；を漉す
+strive	努力する；争う
+dare	あえて［思い切って］…する
+boast	を誇る；（を）自慢する
+startle	をびっくりさせる（≒ surprise）
+offend	の気分を害する；（に）違反する
+compute	（を）計算する；コンピューターを使う
+assemble	を集める；を組み立てる；集まる
+worsen	を悪化させる；悪化する（≒ deteriorate）
+flip	を（ぱっと）裏返す；を軽くはじく
+rub	（を）こする；（～に）を塗る（on / over）
+descend	（を）降りる（⇔ ascend ➡ 1839）；受け継がれる
+compensate	補償する（≒ make up）；に償う
+comprise	から成る；を構成する
+prevail	普及している；支配的である；（～に）打ち勝つ（over）
+quest	探究
+dignity	尊厳；威厳
+criterion	（判断・評価の）基準
+paradox	逆説；矛盾
+parliament	（英国などの）議会；国会議員（団）
+legislation	法律；立法
+agenda	協議事項（リスト）；議事日程（表）；（政治上の）課題
+mainstream	（活動・思潮などの）主流；大勢
+troop	〔～s〕軍隊；集団
+epidemic	流行（病）；蔓延
+outbreak	発生，勃発
+chaos	混沌，大混乱
+nightmare	悪夢（のような状況）；不安感
+horror	恐怖；強い嫌悪；嫌な物［人］
+cluster	集団；（植物の）房，束
+pollen	花粉
+hive	ミツバチの巣（箱）；人の集まる所
+irrigation	灌漑
+dose	（薬の1回分の）服用量；放射線の1回の照射量
+suicide	自殺；自殺的行為
+feast	祝宴；大ごちそう；楽しみ
+cuisine	（独特の）料理，料理法
+rumor	うわさ
+proverb	ことわざ（≒ saying）
+signature	署名；特徴
+formula	方法，解決策；公式
+tuition	【主に米】 授業料（＝ 【英】tuition fees）；（個人）指導
+intake	摂取量；受け入れ数；取り入れること
+spectrum	スペクトル；（波動・変動の）範囲
+kidney	腎臓
+gear	用具（一式），器具；歯車；ギア
+aisle	（座席間などの）通路
+grief	深い悲しみ
+destiny	運命
+skull	頭骨，頭蓋骨；頭脳
+tomb	墓
+monk	修道士，僧（⇔ nun 修道女，尼）
+worship	崇拝，礼拝（式）；賛美
+outstanding	際立った；未払いの；未解決の
+unprecedented	前例のない；空前の
+infinite	無限の（⇔ finite 有限の）；無数の
+worthwhile	価値がある；立派な
+indispensable	不可欠な（⇔ dispensable なくてもすむ）
+compulsory	義務的な，強制的な（⇔ voluntary ➡ 1199）
+probable	十分にありそうな
+ambiguous	あいまいな；多義的な
+obscure	（世に）知られていない；不明瞭な
+skeptical	（～に）懐疑的な（of / about）
+fragile	壊れやすい；虚弱な
+static	静的な（⇔ dynamic ➡ 1083）；動きのない
+gradual	徐々の，緩やかな
+vocal	声の，発声の；はっきりものを言う
+vivid	鮮やかな；生き生きとした
+imperial	帝国の；皇帝の
+hostile	敵意のある（⇔friendly 友好的な）
+superficial	表面的な
+scarce	乏しい；珍しい
+gross	総計の；甚だしい；粗野な
+inherent	生来の，本来的に備わっている
+notable	注目に値する；著名な`;
+
+    // 文字列を安全にパース (最初の意味だけを抽出して短くする)
+    const wordData = rawWords.trim().split('\n').map(line => {
+        const match = line.match(/\s/);
+        if (match) {
+            const index = match.index;
+            const en = line.substring(0, index).trim();
+            let jaFull = line.substring(index).trim();
+            // ；や，で分割して最初の意味だけを取る。カッコ内の補足なども除去する
+            let jaShort = jaFull.split(/[；，]/)[0].replace(/（.*?）/g, '').replace(/\[.*?\]/g, '').replace(/【.*?】/g, '').trim();
+            if (en && jaShort) return { en, ja: jaShort };
+        }
+        return null;
+    }).filter(v => v !== null);
+
+    if (wordData.length === 0) {
+        wordData.push({ en: "Error", ja: "エラー" });
+    }
+
+    //    // --------------------------------------------------------
+    // ゲーム設定・グローバル変数
+    // --------------------------------------------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const GAME_WIDTH = 1200;
+    const GAME_HEIGHT = 600;
+    const FLOOR_Y = GAME_HEIGHT - 60;
+
+    function resizeCanvas() {
+        const windowRatio = window.innerWidth / window.innerHeight;
+        const gameRatio = GAME_WIDTH / GAME_HEIGHT;
+        if (windowRatio < gameRatio) {
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = (window.innerWidth / gameRatio) + 'px';
+        } else {
+            canvas.style.width = (window.innerHeight * gameRatio) + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+        }
+        canvas.width = GAME_WIDTH;
+        canvas.height = GAME_HEIGHT;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const playerImage = new Image();
+    playerImage.src = "https://github.com/shojinottenglish/mario1/blob/main/mario2.png?raw=true";
+
+    let synth, noiseSynth;
+    let isAudioInitialized = false;
+
+    function initAudio() {
+        if (isAudioInitialized) return;
+        try {
+            synth = new Tone.Synth({ oscillator: { type: "square" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.1 } }).toDestination();
+            noiseSynth = new Tone.NoiseSynth({ noise: { type: "white" }, envelope: { attack: 0.01, decay: 0.1, sustain: 0 } }).toDestination();
+            isAudioInitialized = true;
+        } catch(e) {
+            console.warn("Tone.js init failed", e);
+        }
+    }
+
+    function playSound(type) {
+        if (!isAudioInitialized) return;
+        try {
+            if (type === 'jump') synth.triggerAttackRelease("C4", "8n");
+            if (type === 'correct') synth.triggerAttackRelease("E5", "8n", Tone.now(), 0.5);
+            if (type === 'wrong') synth.triggerAttackRelease("C3", "4n");
+            if (type === 'enemy') noiseSynth.triggerAttackRelease("16n");
+            if (type === 'star') synth.triggerAttackRelease("G5", "16n");
+        } catch(e) {}
+    }
+
+    //    // --------------------------------------------------------
+    // クラス定義
+    // --------------------------------------------------------
+    class Player {
+        constructor() {
+            this.width = 200;
+            this.height = 250;
+            this.upKeyHeld = false;
+            this.reset();
+        }
+        reset() {
+            this.x = 200;
+            this.y = FLOOR_Y - this.height;
+            this.vx = 0;
+            this.vy = 0;
+            this.speed = 6;
+            this.jumpPower = -16;
+            this.gravity = 0.6;
+            this.grounded = false;
+            this.invincibleTimer = 0;
+            this.facingRight = true;
+            this.upKeyHeld = false;
+        }
+        update(keys) {
+            if (this.invincibleTimer > 0) this.invincibleTimer--;
+
+            let currentSpeed = starModeTimer > 0 ? this.speed * 1.5 : this.speed;
+            if (keys.left) { this.vx = -currentSpeed; this.facingRight = false; }
+            else if (keys.right) { this.vx = currentSpeed; this.facingRight = true; }
+            else { this.vx *= 0.8; }
+
+            this.x += this.vx;
+            if (this.x < 0) this.x = 0;
+
+            if (keys.up && !this.upKeyHeld) {
+                this.vy = this.jumpPower;
+                this.grounded = false;
+                playSound('jump');
+                this.upKeyHeld = true;
+            }
+            if (!keys.up) {
+                this.upKeyHeld = false;
+            }
+
+            this.vy += this.gravity;
+            this.y += this.vy;
+
+            if (this.y + this.height > FLOOR_Y) {
+                this.y = FLOOR_Y - this.height;
+                this.vy = 0;
+                this.grounded = true;
+            } else {
+                this.grounded = false;
+            }
+        }
+        draw(ctx, cameraX) {
+            if (this.invincibleTimer > 0 && Math.floor(frameCount / 5) % 2 === 0) return;
+
+            ctx.save();
+            ctx.translate(this.x - cameraX + this.width / 2, this.y + this.height / 2);
+            if (!this.facingRight) ctx.scale(-1, 1);
+            
+            if (starModeTimer > 0) {
+                ctx.filter = 'sepia(1) hue-rotate(-50deg) saturate(3) brightness(1.2)';
+            }
+
+            if (playerImage.complete) {
+                ctx.drawImage(playerImage, -this.width / 2, -this.height / 2, this.width, this.height);
+            } else {
+                ctx.fillStyle = "red";
+                ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+            }
+            ctx.restore();
+        }
+    }
+
+    class Block {
+        constructor(x, y, width, text, isCorrect) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = 80;
+            this.text = text;
+            this.isCorrect = isCorrect;
+            this.active = true;
+            this.hitTimer = 0;
+            this.baseY = y;
+        }
+        update() {
+            if (this.hitTimer > 0) {
+                this.hitTimer--;
+                this.y = this.baseY - Math.sin((20 - this.hitTimer) * Math.PI / 20) * 15;
+            } else {
+                this.y = this.baseY;
+            }
+        }
+        draw(ctx, cameraX) {
+            ctx.save();
+            ctx.translate(this.x - cameraX, this.y);
+            if (this.active) {
+                ctx.fillStyle = "#E49B0F";
+            } else {
+                ctx.fillStyle = "#666666";
+            }
+            ctx.fillRect(0, 0, this.width, this.height);
+            ctx.strokeStyle = "#8B4513";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, this.width, this.height);
+
+            // 文字サイズを大きくし、はみ出す場合は自動縮小
+            ctx.fillStyle = "white";
+            let fontSize = 28;
+            ctx.font = `bold ${fontSize}px 'Noto Sans JP'`;
+            let textWidth = ctx.measureText(this.text).width;
+            
+            while (textWidth > this.width - 20 && fontSize > 12) {
+                fontSize -= 2;
+                ctx.font = `bold ${fontSize}px 'Noto Sans JP'`;
+                textWidth = ctx.measureText(this.text).width;
+            }
+
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(this.text, this.width / 2, this.height / 2);
+            ctx.restore();
+        }
+        hit() {
+            if (!this.active) return false;
+            this.hitTimer = 20;
+            return true;
+        }
+    }
+
+    class QuestionGroup {
+        constructor(startX, wordObj) {
+            this.startX = startX;
+            this.word = wordObj;
+            this.blocks = [];
+            this.active = true;
+            this.isAnswered = false; // 回答済みフラグを追加
+            
+            let options = [this.word.ja];
+            while (options.length < 3) {
+                let dummy = wordData[Math.floor(Math.random() * wordData.length)].ja;
+                if (!options.includes(dummy)) options.push(dummy);
+            }
+            options.sort(() => Math.random() - 0.5);
+
+            const blockWidth = 260;
+            const spacing = 50;
+            this.endX = startX + (blockWidth * 3) + (spacing * 2);
+            
+            let cx = this.startX;
+            for (let i = 0; i < 3; i++) {
+                this.blocks.push(new Block(cx, 130, blockWidth, options[i], options[i] === this.word.ja));
+                cx += blockWidth + spacing;
+            }
+        }
+    }
+
+    class Enemy {
+        constructor(x, diffMult = 1.0) {
+            this.width = 80;
+            this.height = 80;
+            this.active = true;
+            this.startX = x;
+            this.x = x;
+            this.y = FLOOR_Y - this.height;
+            const baseSpeed = 2 + Math.random();
+            this.vx = (Math.random() > 0.5 ? -baseSpeed : baseSpeed) * diffMult;
+            this.emoji = Math.random() > 0.5 ? "🍄" : "🐢";
+        }
+        update() {
+            this.x += this.vx;
+            if (Math.abs(this.x - this.startX) > 400) {
+                this.vx *= -1;
+            }
+        }
+        draw(ctx, cameraX) {
+            ctx.save();
+            ctx.font = "72px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            if (this.vx > 0) {
+                ctx.translate(this.x - cameraX + this.width / 2, this.y + this.height / 2);
+                ctx.scale(-1, 1);
+                ctx.fillText(this.emoji, 0, 0);
+            } else {
+                ctx.fillText(this.emoji, this.x - cameraX + this.width / 2, this.y + this.height / 2);
+            }
+            ctx.restore();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            this.vx = (Math.random() - 0.5) * 10;
+            this.vy = (Math.random() - 0.5) * 10 - 2;
+            this.life = 30 + Math.random() * 20;
+            this.maxLife = this.life;
+            this.color = color;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vy += 0.2;
+            this.life--;
+        }
+        draw(ctx, cameraX) {
+            ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x - cameraX, this.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    class Boss {
+        constructor(x, stage) {
+            this.startX = x;
+            this.x = x;
+            this.stage = stage;
+            this.active = true;
+            this.hitTimer = 0;
+            
+            // ステージごとのボスデータ (1〜10)
+            const bossData = [
+                { emoji: "👹", type: "ground", hp: 1, size: 120, speed: 2, name: "鬼" },
+                { emoji: "🦇", type: "flying", hp: 1, size: 120, speed: 3, name: "コウモリ" },
+                { emoji: "🦍", type: "ground", hp: 2, size: 140, speed: 3, name: "ゴリラ" },
+                { emoji: "🦅", type: "flying", hp: 2, size: 140, speed: 4, name: "巨大ワシ" },
+                { emoji: "🦈", type: "ground", hp: 2, size: 150, speed: 5, name: "サメ" },
+                { emoji: "👾", type: "flying", hp: 3, size: 150, speed: 5, name: "エイリアン" },
+                { emoji: "🦖", type: "ground", hp: 3, size: 180, speed: 4, name: "T-REX" },
+                { emoji: "🛸", type: "flying", hp: 3, size: 160, speed: 6, name: "UFO" },
+                { emoji: "🧛", type: "ground", hp: 4, size: 140, speed: 7, name: "ヴァンパイア" },
+                { emoji: "🐉", type: "flying", hp: 5, size: 220, speed: 6, name: "ドラゴン" }
+            ];
+            
+            let data = bossData[Math.min(stage - 1, 9)];
+            this.emoji = data.emoji;
+            this.type = data.type;
+            this.hp = data.hp;
+            this.maxHp = data.hp;
+            this.width = data.size;
+            this.height = data.size;
+            this.name = data.name;
+            
+            // ステージが上がるとスピードも強化される
+            let multiplier = Math.pow(1.1, stage - 1);
+            this.vx = -data.speed * multiplier;
+            this.vy = 0;
+            
+            if (this.type === 'flying') {
+                this.y = FLOOR_Y - this.height - 150; // 空中を飛ぶ
+                this.baseY = this.y;
+            } else {
+                this.y = FLOOR_Y - this.height; // 地上を歩く
+            }
+        }
+        update() {
+            if (this.hitTimer > 0) this.hitTimer--;
+            this.x += this.vx;
+            
+            if (this.type === 'flying') {
+                // サイン波で上下にうねりながら飛ぶ
+                this.y = this.baseY + Math.sin(frameCount * 0.05) * 120;
+            } else {
+                // 地上のボスは時々大ジャンプする
+                if (this.y >= FLOOR_Y - this.height) {
+                    this.y = FLOOR_Y - this.height;
+                    this.vy = 0;
+                    if (Math.random() < 0.01 * this.stage) this.vy = -18;
+                }
+                this.vy += 0.6; // 重力
+                this.y += this.vy;
+            }
+            // 一定の範囲を行き来する
+            if (this.x < this.startX - 800) this.vx = Math.abs(this.vx);
+            if (this.x > this.startX + 200) this.vx = -Math.abs(this.vx);
+        }
+        draw(ctx, cameraX) {
+            ctx.save();
+            ctx.translate(this.x - cameraX + this.width / 2, this.y + this.height / 2);
+            if (this.vx > 0) ctx.scale(-1, 1);
+            if (this.hitTimer > 0) ctx.globalAlpha = 0.5; // ダメージ点滅
+            
+            ctx.font = `${this.width * 0.8}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(this.emoji, 0, 0);
+            ctx.restore();
+            
+            // ボスのHPバー
+            ctx.fillStyle = "black";
+            ctx.fillRect(this.x - cameraX, this.y - 15, this.width, 10);
+            ctx.fillStyle = "#FF1493";
+            ctx.fillRect(this.x - cameraX, this.y - 15, this.width * (this.hp / this.maxHp), 10);
+            
+            ctx.fillStyle = "white";
+            ctx.font = "bold 14px 'Noto Sans JP'";
+            ctx.textAlign = "center";
+            ctx.fillText(`BOSS: ${this.name}`, this.x - cameraX + this.width/2, this.y - 25);
+        }
+    }
+
+    // --------------------------------------------------------
+    // ゲーム変数とメインループ
+    // --------------------------------------------------------
+    let gameState = 'START';
+    let currentStage = 1;
+    let score = 0;
+    let lives = 3;
+    let combo = 0;
+    let starModeTimer = 0;
+    let frameCount = 0;
+    let isGameLoopRunning = false;
+    let correctCount = 0;
+    let lifeRecoveryTimer = null;
+    
+    let cameraX = 0;
+    let player;
+    let questionGroups = [];
+    let enemies = [];
+    let boss = null; // ボス用の変数
+    let particles = [];
+    let activeQuestion = null;
+    let shuffledWords = [];
+    let wordIndex = 0;
+    let mistakeWords = []; // 間違えた単語リスト
+
+    const keys = { left: false, right: false, up: false };
+
+    // 間違えた単語をリストに追加する関数
+    function addMistake(wordObj) {
+        if (!mistakeWords.find(w => w.en === wordObj.en)) {
+            mistakeWords.push(wordObj);
+        }
+    }
+
+    function spawnParticles(x, y, color) {
+        for(let i=0; i<20; i++) particles.push(new Particle(x, y, color));
+    }
+
+    function createStage() {
+        questionGroups = [];
+        enemies = [];
+        let currentX = 800;
+        let difficultyMultiplier = Math.pow(1.1, currentStage - 1);
+        
+        for(let i=0; i<40; i++) {
+            // 最後の1問（39問目の後）の前にボスを配置
+            if (i === 39) {
+                boss = new Boss(currentX - 600, currentStage);
+            }
+            
+            let wordObj;
+            if (wordIndex < shuffledWords.length) {
+                wordObj = shuffledWords[wordIndex];
+                wordIndex++;
+            } else {
+                wordObj = wordData[Math.floor(Math.random() * wordData.length)];
+            }
+            questionGroups.push(new QuestionGroup(currentX, wordObj));
+            
+            if(Math.random() > Math.max(0.2, 0.7 - difficultyMultiplier * 0.1)) {
+                enemies.push(new Enemy(currentX + 200, difficultyMultiplier));
+            }
+            currentX += 1200;
+        }
+        
+        const goalX = currentX + 500;
+        enemies.push({
+            x: goalX, y: FLOOR_Y - 200, width: 100, height: 200, active: true, isGoal: true,
+            update: function(){},
+            draw: function(ctx, cx) {
+                ctx.fillStyle = "white";
+                ctx.fillRect(this.x - cx + 40, this.y, 10, 200);
+                ctx.fillStyle = "red";
+                ctx.fillRect(this.x - cx + 50, this.y + 20, 60, 40);
+                ctx.font = "bold 20px Arial";
+                ctx.fillText("GOAL!", this.x - cx + 80, this.y - 20);
+            }
+        });
+    }
+
+    function startGame() {
+        shuffledWords = [...wordData].sort(() => Math.random() - 0.5);
+        wordIndex = 0;
+        currentStage = 1;
+        score = 0;
+        correctCount = 0;
+        mistakeWords = []; // 新しいゲーム開始時にリストをリセット
+        
+        document.getElementById('life-recovery-container').style.display = 'none';
+        clearTimeout(lifeRecoveryTimer);
+        
+        startNextStage();
+        document.getElementById('start-screen').style.display = 'none';
+    }
+
+    function startNextStage() {
+        player = new Player();
+        createStage();
+        particles = [];
+        frameCount = 0;
+        cameraX = 0;
+        activeQuestion = null;
+        
+        // ステージ開始時にライフとコンボをリセット
+        lives = 3;
+        combo = 0;
+        starModeTimer = 0;
+        
+        document.getElementById('game-over-screen').style.display = 'none';
+        document.getElementById('question-box').style.display = 'block';
+        updateUI();
+        
+        gameState = 'PLAYING';
+    }
+
+    // handleAnswerでwordObjを受け取るように変更
+    function handleAnswer(isCorrect, block, wordObj) {
+        if (isCorrect) {
+            playSound('correct');
+            correctCount++;
+            let points = 100;
+            
+            if (starModeTimer > 0) {
+                points *= 2;
+            } else {
+                combo++;
+                if (combo >= 3) {
+                    starModeTimer = 600;
+                    combo = 0;
+                    playSound('star');
+                }
+            }
+            
+            score += points;
+            spawnParticles(block.x + block.width/2, block.y, '#FFD700');
+            
+            if (correctCount > 0 && correctCount % 10 === 0) {
+                triggerLifeRecovery();
+            }
+        } else {
+            playSound('wrong');
+            addMistake(wordObj); // 間違えた単語を記録
+            combo = 0;
+            lives--;
+            spawnParticles(block.x + block.width/2, block.y, '#FF0000');
+            
+            if (lives <= 0) {
+                showResultScreen('GAMEOVER', 'GAME OVER', "まだまだこれから！復習して再挑戦だ！", "RETRY");
+            }
+        }
+        updateUI();
+    }
+
+    function triggerLifeRecovery() {
+        const container = document.getElementById('life-recovery-container');
+        container.style.display = 'block';
+        playSound('star');
+        
+        clearTimeout(lifeRecoveryTimer);
+        lifeRecoveryTimer = setTimeout(() => {
+            container.style.display = 'none';
+        }, 3000);
+    }
+
+    function checkPassedQuestions() {
+        for (let group of questionGroups) {
+            if (!group.isAnswered && group.endX < cameraX) {
+                group.isAnswered = true; 
+                addMistake(group.word); // スルー（見逃し）した単語も記録
+                
+                playSound('wrong');
+                combo = 0;
+                lives--;
+                
+                // 画面左端（見逃した方向）に赤いミスエフェクトを出す
+                spawnParticles(cameraX + 50, 150, '#FF0000');
+                updateUI();
+                
+                if (lives <= 0) {
+                    showResultScreen('GAMEOVER', 'GAME OVER', "問題を見逃してしまった！復習して再挑戦だ！", "RETRY");
+                }
+            }
+        }
+    }
+
+    function checkCollisions() {
+        const oldTop = player.y - player.vy;
+        const currentTop = player.y;
+
+        questionGroups.forEach(group => {
+            group.blocks.forEach(block => {
+                if (!block.active) return;
+                
+                const blockBottom = block.y + block.height;
+                const blockTop = block.y;
+                const charLeft = player.x + 50;
+                const charRight = player.x + player.width - 50;
+                
+                if (charRight > block.x && charLeft < block.x + block.width) {
+                    if (player.vy < 0 && oldTop >= blockBottom && currentTop <= blockBottom + 20) {
+                        player.y = blockBottom;
+                        player.vy = 2;
+                        if (block.hit()) {
+                            group.isAnswered = true;
+                            group.blocks.forEach(b => b.active = false);
+                            handleAnswer(block.isCorrect, block, group.word); // 第3引数に単語データを渡す
+                        }
+                    }
+                    
+                    const oldBottom = oldTop + player.height;
+                    const currentBottom = player.y + player.height;
+                    if (player.vy > 0 && oldBottom <= blockTop && currentBottom >= blockTop) {
+                        player.y = blockTop - player.height;
+                        player.vy = 0;
+                        player.grounded = true;
+                    }
+                }
+            });
+        });
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let enemy = enemies[i];
+            if (!enemy.active) continue;
+
+            if (enemy.isGoal) {
+                if (player.x + player.width > enemy.x) {
+                    if (currentStage >= 10) {
+                        showResultScreen('GAMECLEAR', 'GAME CLEAR!', "全400問制覇！おめでとうございます！", "PLAY AGAIN");
+                    } else {
+                        showResultScreen('STAGECLEAR', 'STAGE CLEAR!', `ステージ ${currentStage} をクリア！難易度アップ！`, "NEXT STAGE");
+                    }
+                }
+                continue;
+            }
+
+            const hitX = player.x + player.width - 50 > enemy.x && player.x + 50 < enemy.x + enemy.width;
+            const hitY = player.y + player.height > enemy.y && player.y < enemy.y + enemy.height;
+
+            if (hitX && hitY) {
+                if (player.vy > 0 && player.y + player.height - player.vy <= enemy.y + 10) {
+                    playSound('enemy');
+                    score += 50;
+                    enemy.active = false;
+                    player.vy = -10;
+                    spawnParticles(enemy.x, enemy.y, '#FFF');
+                    updateUI();
+                } else {
+                    if (player.invincibleTimer <= 0 && starModeTimer <= 0) {
+                        playSound('wrong');
+                        lives--;
+                        combo = 0;
+                        player.invincibleTimer = 60;
+                        updateUI();
+                        if (lives <= 0) showResultScreen('GAMEOVER', 'GAME OVER', "敵に当たってしまった！", "RETRY");
+                    } else if (starModeTimer > 0) {
+                        playSound('enemy');
+                        enemy.active = false;
+                        score += 50;
+                        spawnParticles(enemy.x, enemy.y, '#FFF');
+                        updateUI();
+                    }
+                }
+            }
+        }
+
+        // ボスとの判定を追加
+        if (boss && boss.active) {
+            const hitX = player.x + player.width - 50 > boss.x && player.x + 50 < boss.x + boss.width;
+            const hitY = player.y + player.height > boss.y && player.y < boss.y + boss.height;
+
+            if (hitX && hitY) {
+                // 上から踏んだ (少し判定を甘めに)
+                if (player.vy > 0 && player.y + player.height - player.vy <= boss.y + 60) {
+                    playSound('enemy');
+                    boss.hp--;
+                    boss.hitTimer = 10;
+                    player.vy = -18; // 大きくバウンド
+                    spawnParticles(player.x + player.width/2, boss.y, '#FFD700');
+                    
+                    if (boss.hp <= 0) {
+                        boss.active = false;
+                        score += 1000 * currentStage;
+                        spawnParticles(boss.x + boss.width/2, boss.y + boss.height/2, '#FF0000');
+                    }
+                    updateUI();
+                } else {
+                    // 横や下から当たった
+                    if (player.invincibleTimer <= 0 && starModeTimer <= 0) {
+                        playSound('wrong');
+                        lives--;
+                        combo = 0;
+                        player.invincibleTimer = 60;
+                        player.vx = -15; // 大きくノックバック
+                        player.vy = -10;
+                        updateUI();
+                        if (lives <= 0) showResultScreen('GAMEOVER', 'GAME OVER', "ボスにやられてしまった！", "RETRY");
+                    } else if (starModeTimer > 0) {
+                        // スター状態なら一撃必殺
+                        playSound('enemy');
+                        boss.hp = 0;
+                        boss.active = false;
+                        score += 1000 * currentStage;
+                        spawnParticles(boss.x + boss.width/2, boss.y + boss.height/2, '#FF0000');
+                        updateUI();
+                    }
+                }
+            }
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('stage-display').innerText = `STAGE: ${currentStage}/10`;
+        document.getElementById('score-display').innerText = `SCORE: ${score}`;
+        document.getElementById('life-display').innerText = '❤️'.repeat(Math.max(0, lives));
+        
+        if (activeQuestion) {
+            document.getElementById('word-en').innerText = activeQuestion.word.en;
+            if (starModeTimer > 0) {
+                document.getElementById('word-en').style.color = '#FF00FF';
+                document.getElementById('question-box').style.borderColor = '#FF00FF';
+            } else {
+                document.getElementById('word-en').style.color = '#FFF';
+                document.getElementById('question-box').style.borderColor = '#E49B0F';
+            }
+        } else {
+            document.getElementById('word-en').innerText = "進んでね！▶";
+        }
+    }
+
+    function drawBackground() {
+        ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        ctx.fillStyle = "#228B22";
+        const bgOffset = (cameraX * 0.2) % GAME_WIDTH;
+        for(let i=0; i<3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(GAME_WIDTH * i - bgOffset, FLOOR_Y);
+            ctx.lineTo(GAME_WIDTH * i + 300 - bgOffset, 200);
+            ctx.lineTo(GAME_WIDTH * i + 600 - bgOffset, FLOOR_Y);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = "#8B4513";
+        ctx.fillRect(0, FLOOR_Y, GAME_WIDTH, GAME_HEIGHT - FLOOR_Y);
+        ctx.fillStyle = "#228B22";
+        ctx.fillRect(0, FLOOR_Y, GAME_WIDTH, 15);
+
+        if (starModeTimer > 0) {
+            const hue = (frameCount * 5) % 360;
+            ctx.fillStyle = `hsla(${hue}, 100%, 50%, 0.2)`;
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+            
+            ctx.fillStyle = "white";
+            ctx.font = "bold 20px 'Press Start 2P'";
+            ctx.fillText("STAR MODE!", GAME_WIDTH - 200, 50);
+            ctx.fillRect(GAME_WIDTH - 170, 75, (starModeTimer/600) * 100, 10);
+        }
+    }
+
+    function gameLoop() {
+        if (gameState === 'PLAYING') {
+            frameCount++;
+            if (starModeTimer > 0) starModeTimer--;
+
+            player.update(keys);
+            
+            if (player.x > cameraX + GAME_WIDTH * 0.4) {
+                cameraX = player.x - GAME_WIDTH * 0.4;
+            }
+
+            activeQuestion = null;
+            for (let group of questionGroups) {
+                if (group.active && player.x + player.width > group.startX - 200 && player.x < group.startX + 1000) {
+                    activeQuestion = group;
+                    break;
+                }
+            }
+            updateUI();
+
+            questionGroups.forEach(g => g.blocks.forEach(b => b.update()));
+            enemies.forEach(e => e.update());
+            if (boss && boss.active) boss.update(); // ボスの更新
+            particles.forEach(p => p.update());
+            particles = particles.filter(p => p.life > 0);
+
+            checkCollisions();
+            checkPassedQuestions();
+
+            drawBackground();
+            questionGroups.forEach(g => g.blocks.forEach(b => b.draw(ctx, cameraX)));
+            enemies.forEach(e => { if(e.active) e.draw(ctx, cameraX); });
+            if (boss && boss.active) boss.draw(ctx, cameraX); // ボスの描画
+            player.draw(ctx, cameraX);
+            particles.forEach(p => p.draw(ctx, cameraX));
+        }
+
+        if (isGameLoopRunning) {
+            requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function showResultScreen(state, title, message, btnText) {
+        gameState = state;
+        document.getElementById('question-box').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'flex';
+        
+        document.getElementById('result-title').innerText = title;
+        document.getElementById('final-score').innerText = `SCORE: ${score}`;
+        document.getElementById('result-message').innerText = message;
+        document.getElementById('retry-btn').innerText = btnText;
+
+        // 学習一覧（間違えた問題リスト）の表示処理
+        const mistakeContainer = document.getElementById('mistake-container');
+        const mistakeList = document.getElementById('mistake-list');
+        
+        if (state === 'GAMEOVER' && mistakeWords.length > 0) {
+            mistakeList.innerHTML = '';
+            mistakeWords.forEach(w => {
+                const li = document.createElement('li');
+                li.innerText = `${w.en} : ${w.ja}`;
+                mistakeList.appendChild(li);
+            });
+            mistakeContainer.style.display = 'block';
+        } else {
+            mistakeContainer.style.display = 'none';
+        }
+        
+        if (state === 'GAMEOVER') {
+            document.getElementById('result-title').className = "text-5xl text-red-500 mb-4 font-bold";
+        } else {
+            document.getElementById('result-title').className = "text-5xl text-yellow-400 mb-4 font-bold";
+        }
+    }
+
+    //    // --------------------------------------------------------
+    // 入力イベント
+    // --------------------------------------------------------
+    document.getElementById('start-btn').addEventListener('click', () => {
+        try { Tone.start().then(initAudio); } catch(e) {}
+        startGame();
+        if (!isGameLoopRunning) {
+            isGameLoopRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+    });
+
+    document.getElementById('retry-btn').addEventListener('click', () => {
+        if (gameState === 'STAGECLEAR') {
+            currentStage++;
+            startNextStage();
+        } else {
+            startGame();
+        }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft') keys.left = true;
+        if (e.code === 'ArrowRight') keys.right = true;
+        if (e.code === 'ArrowUp') keys.up = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft') keys.left = false;
+        if (e.code === 'ArrowRight') keys.right = false;
+        if (e.code === 'ArrowUp') keys.up = false;
+    });
+
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+    const btnJump = document.getElementById('btn-jump');
+
+    const addTouch = (elem, key) => {
+        elem.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+        elem.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+        elem.addEventListener('mousedown', (e) => { e.preventDefault(); keys[key] = true; });
+        elem.addEventListener('mouseup', (e) => { e.preventDefault(); keys[key] = false; });
+        elem.addEventListener('mouseleave', (e) => { e.preventDefault(); keys[key] = false; });
+    };
+
+    addTouch(btnLeft, 'left');
+    addTouch(btnRight, 'right');
+    addTouch(btnJump, 'up');
+
+    const lifeBtn = document.getElementById('life-recovery-btn');
+    const lifeContainer = document.getElementById('life-recovery-container');
+    const recoverLife = (e) => {
+        e.preventDefault();
+        if (lifeContainer.style.display === 'block') {
+            lives++;
+            updateUI();
+            playSound('correct');
+            lifeContainer.style.display = 'none';
+            clearTimeout(lifeRecoveryTimer);
+        }
+    };
+    lifeBtn.addEventListener('mousedown', recoverLife);
+    lifeBtn.addEventListener('touchstart', recoverLife);
+
+</script>
+</body>
+</html>
